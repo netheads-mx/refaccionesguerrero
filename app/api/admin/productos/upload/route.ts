@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 async function requireAdmin() {
   const cookieStore = await cookies()
@@ -40,6 +42,10 @@ export async function POST(request: NextRequest) {
 
     if (!Array.isArray(rows) || rows.length === 0) {
       return NextResponse.json({ error: 'No se recibieron filas' }, { status: 400 })
+    }
+
+    if (rows.length > 500) {
+      return NextResponse.json({ error: 'Máximo 500 filas por carga' }, { status: 400 })
     }
 
     // Pre-load all brands with their models for validation
@@ -169,7 +175,7 @@ export async function POST(request: NextRequest) {
         })
         results.push({ row: rowNum, serie, status: 'ok' })
       } catch (err) {
-        console.error(`[UPLOAD] Error creating product row ${rowNum}:`, err)
+        logger.error(`[UPLOAD] Error creating product row ${rowNum}:`, err)
         results.push({ row: rowNum, serie, status: 'error', error: 'Error interno al crear producto' })
       }
     }
@@ -177,9 +183,11 @@ export async function POST(request: NextRequest) {
     const created = results.filter(r => r.status === 'ok').length
     const errors = results.filter(r => r.status === 'error').length
 
+    await audit({ accion: 'PRODUCT_BULK_UPLOAD', actorId: user.userId, actorEmail: user.email, ip: getClientIp(request), detalles: `${rows.length} productos` })
+
     return NextResponse.json({ results, summary: { total: rows.length, created, errors } })
   } catch (err) {
-    console.error('[POST /api/admin/productos/upload]', err)
+    logger.error('[POST /api/admin/productos/upload]', err)
     return NextResponse.json({ error: 'Error al procesar archivo' }, { status: 500 })
   }
 }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 // POST — cashier or admin requests a product transfer to their branch
 export async function POST(request: NextRequest) {
@@ -63,9 +65,11 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    await audit({ accion: 'TRASPASO_REQUESTED', actorId: user.userId, actorEmail: user.email, entidad: 'traspaso', entidadId: traspaso.id, ip: getClientIp(request) })
+
     return NextResponse.json({ id: traspaso.id }, { status: 201 })
   } catch (err) {
-    console.error('[POST /api/traspasos]', err)
+    logger.error('[POST /api/traspasos]', err)
     return NextResponse.json({ error: 'Error al crear traspaso' }, { status: 500 })
   }
 }

@@ -50,6 +50,9 @@ model Usuario {
   activo     Boolean  @default(true)
   creadoEn   DateTime @default(now()) @map("creado_en")
 
+  mfaSecret  String?  @map("mfa_secret") @db.VarChar(255)
+  mfaEnabled Boolean  @default(false) @map("mfa_enabled")
+
   sucursal      Sucursal?     @relation(fields: [sucursalId], references: [id])
   ventas        Venta[]
   cortesCaja    CorteCaja[]
@@ -57,6 +60,7 @@ model Usuario {
   traspasosSolicitados Traspaso[] @relation("traspaso_solicitado")
   traspasosAprobados   Traspaso[] @relation("traspaso_aprobado")
   notificaciones       Notificacion[]
+  refreshTokens        RefreshToken[]
 
   @@map("usuarios")
 }
@@ -244,6 +248,9 @@ model Cotizacion {
   total          Decimal  @db.Decimal(12, 2)
   creadoEn       DateTime @default(now()) @map("creado_en")
 
+  expiraEn   DateTime? @map("expira_en")
+  convertida Boolean   @default(false)
+
   sucursal   Sucursal            @relation(fields: [sucursalId], references: [id])
   usuario    Usuario             @relation(fields: [usuarioId], references: [id])
   detalles   CotizacionDetalle[]
@@ -277,4 +284,33 @@ model VentaDetalle {
   producto Producto @relation(fields: [productoId], references: [id])
 
   @@map("venta_detalles")
+}
+
+// ─── Audit & Auth ────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  accion      String   @db.VarChar(50)
+  actorId     Int?     @map("actor_id")
+  actorEmail  String?  @map("actor_email") @db.VarChar(255)
+  entidad     String?  @db.VarChar(50)
+  entidadId   String?  @map("entidad_id") @db.VarChar(50)
+  ip          String?  @db.VarChar(45)
+  detalles    String?  @db.Text
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  @@map("audit_logs")
+}
+
+model RefreshToken {
+  id         Int      @id @default(autoincrement())
+  token      String   @unique @db.VarChar(255)
+  usuarioId  Int      @map("usuario_id")
+  expiraEn   DateTime @map("expira_en")
+  revocado   Boolean  @default(false)
+  creadoEn   DateTime @default(now()) @map("creado_en")
+
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
 }

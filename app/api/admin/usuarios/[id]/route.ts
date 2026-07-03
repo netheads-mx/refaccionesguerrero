@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 // User management is restricted to administrators only
 async function requireAdministrador() {
@@ -32,6 +34,16 @@ export async function PATCH(
     if (!apellido?.trim()) return NextResponse.json({ error: 'Apellido requerido' }, { status: 400 })
     if (!email?.trim())    return NextResponse.json({ error: 'Email requerido' },    { status: 400 })
     if (!rol)              return NextResponse.json({ error: 'Rol requerido' },       { status: 400 })
+
+    // C3 - Validate rol enum
+    const rolesValidos = ['administrador', 'manager', 'cajero'] as const
+    if (!rolesValidos.includes(rol))
+      return NextResponse.json({ error: 'Rol inválido. Debe ser: administrador, manager o cajero' }, { status: 400 })
+
+    // C3 - Validate activo is boolean if provided
+    if (activo !== undefined && typeof activo !== 'boolean')
+      return NextResponse.json({ error: 'El campo activo debe ser un valor booleano' }, { status: 400 })
+
     if (rol !== 'administrador' && !sucursalId)
       return NextResponse.json({ error: 'Sucursal requerida' }, { status: 400 })
 
@@ -61,9 +73,12 @@ export async function PATCH(
         sucursal: { select: { id: true, nombre: true } },
       },
     })
+    const accion = body.activo === false ? 'USER_DEACTIVATED' : body.rol ? 'ROLE_CHANGED' : 'USER_UPDATED'
+    await audit({ accion, actorId: user.userId, actorEmail: user.email, entidad: 'usuario', entidadId: numId, ip: getClientIp(request) })
+
     return NextResponse.json(usuario)
   } catch (err) {
-    console.error('[PATCH /api/admin/usuarios/[id]]', err)
+    logger.error('[PATCH /api/admin/usuarios/[id]]', err)
     return NextResponse.json({ error: 'Error al actualizar usuario' }, { status: 500 })
   }
 }
@@ -83,7 +98,7 @@ export async function DELETE(
     await prisma.usuario.update({ where: { id: numId }, data: { activo: false } })
     return NextResponse.json({ ok: true })
   } catch (err) {
-    console.error('[DELETE /api/admin/usuarios/[id]]', err)
+    logger.error('[DELETE /api/admin/usuarios/[id]]', err)
     return NextResponse.json({ error: 'Error al eliminar usuario' }, { status: 500 })
   }
 }

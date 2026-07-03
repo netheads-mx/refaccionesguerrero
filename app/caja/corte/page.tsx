@@ -52,8 +52,8 @@ interface CorteRecord {
   gastos: GastoRecord[]
 }
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+const currencyFmt = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+const fmt = (n: number) => currencyFmt.format(n)
 
 const fmtDate = (s: string) =>
   new Date(s + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
@@ -187,16 +187,26 @@ export default function CorteCajaPage() {
     const neto = previewData.totals.totalConIva - gastosTotal
 
     const pageW = doc.internal.pageSize.getWidth()
+    const pageH = doc.internal.pageSize.getHeight()
     const marginL = 15
-    const marginR = 15
-    const contentW = pageW - marginL - marginR
+    const rightEdge = pageW - marginL
     let y = 20
 
     function checkPage(needed: number) {
-      if (y + needed > doc.internal.pageSize.getHeight() - 15) {
-        doc.addPage()
-        y = 15
-      }
+      if (y + needed > pageH - 15) { doc.addPage(); y = 15 }
+    }
+
+    function sectionHeader(title: string) {
+      checkPage(12)
+      doc.setFontSize(10)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(0)
+      doc.text(title, marginL, y)
+      y += 2
+      doc.setDrawColor(180)
+      doc.setLineWidth(0.3)
+      doc.line(marginL, y, rightEdge, y)
+      y += 5
     }
 
     // Header
@@ -211,7 +221,7 @@ export default function CorteCajaPage() {
     y += 4
     doc.setDrawColor(50)
     doc.setLineWidth(0.5)
-    doc.line(marginL, y, pageW - marginR, y)
+    doc.line(marginL, y, rightEdge, y)
     y += 8
 
     // Info
@@ -233,16 +243,8 @@ export default function CorteCajaPage() {
     y += 4
 
     // Sales detail table
-    doc.setFontSize(10)
-    doc.setFont('helvetica', 'bold')
-    doc.text('DETALLE DE VENTAS', marginL, y)
-    y += 2
-    doc.setDrawColor(180)
-    doc.setLineWidth(0.3)
-    doc.line(marginL, y, pageW - marginR, y)
-    y += 5
+    sectionHeader('DETALLE DE VENTAS')
 
-    // Table header
     const colX = [marginL, marginL + 10, marginL + 30, marginL + 62, marginL + 100, marginL + 135]
     doc.setFontSize(8)
     doc.setFont('helvetica', 'bold')
@@ -254,10 +256,9 @@ export default function CorteCajaPage() {
     doc.text('Subtotal', colX[4], y, { align: 'right' })
     doc.text('Total', colX[5], y, { align: 'right' })
     y += 2
-    doc.line(marginL, y, pageW - marginR, y)
+    doc.line(marginL, y, rightEdge, y)
     y += 4
 
-    // Table rows
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(0)
     doc.setFontSize(8)
@@ -274,17 +275,11 @@ export default function CorteCajaPage() {
 
     y += 4
     doc.setDrawColor(180)
-    doc.line(marginL, y, pageW - marginR, y)
+    doc.line(marginL, y, rightEdge, y)
     y += 6
 
     // Sales summary
-    checkPage(40)
-    doc.setFontSize(10)
-    doc.setFont('helvetica', 'bold')
-    doc.text('RESUMEN DE VENTAS', marginL, y)
-    y += 2
-    doc.line(marginL, y, pageW - marginR, y)
-    y += 6
+    sectionHeader('RESUMEN DE VENTAS')
 
     doc.setFontSize(10)
     doc.setFont('helvetica', 'normal')
@@ -296,39 +291,31 @@ export default function CorteCajaPage() {
     ]
     for (const [label, value] of summaryLines) {
       doc.text(label, marginL, y)
-      doc.text(value, pageW - marginR, y, { align: 'right' })
+      doc.text(value, rightEdge, y, { align: 'right' })
       y += 5.5
     }
     y += 1
     doc.setLineWidth(0.5)
     doc.setDrawColor(50)
-    doc.line(marginL, y, pageW - marginR, y)
+    doc.line(marginL, y, rightEdge, y)
     y += 5
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(12)
     doc.text('Total ventas', marginL, y)
-    doc.text(fmt(previewData.totals.totalConIva), pageW - marginR, y, { align: 'right' })
+    doc.text(fmt(previewData.totals.totalConIva), rightEdge, y, { align: 'right' })
     y += 8
 
     // Expenses
     if (corteGastos.length > 0) {
-      checkPage(30)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.text('GASTOS', marginL, y)
-      y += 2
-      doc.setDrawColor(180)
-      doc.setLineWidth(0.3)
-      doc.line(marginL, y, pageW - marginR, y)
-      y += 5
+      sectionHeader('GASTOS')
 
       doc.setFontSize(8)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(80)
       doc.text('Descripción', marginL, y)
-      doc.text('Monto', pageW - marginR, y, { align: 'right' })
+      doc.text('Monto', rightEdge, y, { align: 'right' })
       y += 2
-      doc.line(marginL, y, pageW - marginR, y)
+      doc.line(marginL, y, rightEdge, y)
       y += 4
 
       doc.setFont('helvetica', 'normal')
@@ -337,19 +324,19 @@ export default function CorteCajaPage() {
       for (const g of corteGastos) {
         checkPage(6)
         doc.text(g.descripcion, marginL, y)
-        doc.text(fmt(g.monto), pageW - marginR, y, { align: 'right' })
+        doc.text(fmt(g.monto), rightEdge, y, { align: 'right' })
         y += 5
       }
 
       y += 1
       doc.setLineWidth(0.5)
       doc.setDrawColor(50)
-      doc.line(marginL, y, pageW - marginR, y)
+      doc.line(marginL, y, rightEdge, y)
       y += 5
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(10)
       doc.text('Total gastos', marginL, y)
-      doc.text(fmt(gastosTotal), pageW - marginR, y, { align: 'right' })
+      doc.text(fmt(gastosTotal), rightEdge, y, { align: 'right' })
       y += 8
     }
 
@@ -357,19 +344,19 @@ export default function CorteCajaPage() {
     checkPage(15)
     doc.setDrawColor(0)
     doc.setLineWidth(0.8)
-    doc.line(marginL, y, pageW - marginR, y)
+    doc.line(marginL, y, rightEdge, y)
     y += 6
     doc.setFontSize(14)
     doc.setFont('helvetica', 'bold')
     doc.text('Neto del día', marginL, y)
-    doc.text(fmt(neto), pageW - marginR, y, { align: 'right' })
+    doc.text(fmt(neto), rightEdge, y, { align: 'right' })
     y += 10
 
     // Footer
     doc.setFontSize(8)
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(150)
-    doc.text(`Documento generado el ${fechaHora}`, pageW / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' })
+    doc.text(`Documento generado el ${fechaHora}`, pageW / 2, pageH - 10, { align: 'center' })
 
     doc.save(`CorteCaja_${corteId}_${dateStr}.pdf`)
   }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 interface QuoteItem {
   productoId: number
@@ -36,7 +38,26 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const total = items.reduce((s, i) => s + i.subtotal, 0)
+    // C1 - Fetch actual product prices from the database
+    const productIds = items.map((i) => i.productoId)
+    const productos = await prisma.producto.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, precioUnitario: true },
+    })
+    const productoMap = new Map(productos.map((p) => [p.id, p]))
+
+    // Verify all products exist
+    for (const item of items) {
+      if (!productoMap.has(item.productoId)) {
+        return NextResponse.json({ error: `Producto con ID ${item.productoId} no encontrado` }, { status: 400 })
+      }
+    }
+
+    // Calculate total using DB prices
+    const total = items.reduce((s, i) => {
+      const dbPrice = Number(productoMap.get(i.productoId)!.precioUnitario)
+      return s + dbPrice * i.cantidad
+    }, 0)
 
     const cotizacion = await prisma.cotizacion.create({
       data: {
@@ -44,25 +65,31 @@ export async function POST(request: NextRequest) {
         usuarioId: user.userId,
         nombreCliente: nombreCliente?.trim() || null,
         total,
+        expiraEn: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         detalles: {
-          create: items.map((i) => ({
-            productoId: i.productoId,
-            cantidad: i.cantidad,
-            precioUnit: i.precioUnit,
-            subtotal: i.subtotal,
-          })),
+          create: items.map((i) => {
+            const dbPrice = Number(productoMap.get(i.productoId)!.precioUnitario)
+            return {
+              productoId: i.productoId,
+              cantidad: i.cantidad,
+              precioUnit: dbPrice,
+              subtotal: dbPrice * i.cantidad,
+            }
+          }),
         },
       },
     })
 
+    await audit({ accion: 'COTIZACION_CREATED', actorId: user.userId, actorEmail: user.email, entidad: 'cotizacion', entidadId: cotizacion.id, ip: getClientIp(request) })
+
     return NextResponse.json({ id: cotizacion.id, total: cotizacion.total })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al crear la cotización'
-    return NextResponse.json({ error: message }, { status: 422 })
+    logger.error('Error al crear la cotización:', err)
+    return NextResponse.json({ error: 'Error al crear la cotización' }, { status: 422 })
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const cookieStore = await cookies()
   const token = cookieStore.get(COOKIE_NAME)?.value
   const user = token ? await verifyToken(token) : null
@@ -73,8 +100,15 @@ export async function GET() {
     ? {}
     : { sucursalId: user.sucursalId ?? -1 }
 
+  // M5 - Pagination
+  const { searchParams } = new URL(request.url)
+  const skip = Math.max(0, Number(searchParams.get('skip')) || 0)
+  const take = Math.min(200, Math.max(1, Number(searchParams.get('take')) || 50))
+
   const cotizaciones = await prisma.cotizacion.findMany({
     where,
+    skip,
+    take,
     orderBy: { fecha: 'desc' },
     include: {
       usuario: { select: { nombre: true, apellido: true } },

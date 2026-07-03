@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 export async function POST(request: NextRequest) {
   try {
@@ -80,9 +82,11 @@ export async function POST(request: NextRequest) {
       return corte
     })
 
+    await audit({ accion: 'CORTE_CREATED', actorId: user.userId, actorEmail: user.email, entidad: 'corte', entidadId: corte.id, ip: getClientIp(request) })
+
     return NextResponse.json({ id: corte.id }, { status: 201 })
   } catch (err) {
-    console.error('[POST /api/corte]', err)
+    logger.error('[POST /api/corte]', err)
     return NextResponse.json({ error: 'Error al procesar el corte' }, { status: 500 })
   }
 }
@@ -118,7 +122,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(cortes)
   } catch (err) {
-    console.error('[GET /api/corte]', err)
+    logger.error('[GET /api/corte]', err)
     return NextResponse.json({ error: 'Error al obtener cortes' }, { status: 500 })
   }
 }

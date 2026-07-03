@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 // User management is restricted to administrators only
 async function requireAdministrador() {
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ data, total, page, limit, totalPages: Math.ceil(total / limit) })
   } catch (err) {
-    console.error('[GET /api/admin/usuarios]', err)
+    logger.error('[GET /api/admin/usuarios]', err)
     return NextResponse.json({ error: 'Error al obtener usuarios' }, { status: 500 })
   }
 }
@@ -72,6 +74,25 @@ export async function POST(request: NextRequest) {
     if (!email?.trim())    return NextResponse.json({ error: 'Email requerido' },     { status: 400 })
     if (!password?.trim()) return NextResponse.json({ error: 'Contraseña requerida' },{ status: 400 })
     if (!rol)              return NextResponse.json({ error: 'Rol requerido' },        { status: 400 })
+
+    // L4 - Input length validation
+    if (nombre.trim().length > 100)   return NextResponse.json({ error: 'El nombre no puede exceder 100 caracteres' },   { status: 400 })
+    if (apellido.trim().length > 100) return NextResponse.json({ error: 'El apellido no puede exceder 100 caracteres' }, { status: 400 })
+    if (email.trim().length > 200)    return NextResponse.json({ error: 'El email no puede exceder 200 caracteres' },    { status: 400 })
+
+    // C3 - Validate rol enum
+    const rolesValidos = ['administrador', 'manager', 'cajero'] as const
+    if (!rolesValidos.includes(rol))
+      return NextResponse.json({ error: 'Rol inválido. Debe ser: administrador, manager o cajero' }, { status: 400 })
+
+    // C3 - Validate activo is boolean if provided
+    if (body.activo !== undefined && typeof body.activo !== 'boolean')
+      return NextResponse.json({ error: 'El campo activo debe ser un valor booleano' }, { status: 400 })
+
+    // M4 - Password complexity
+    if (password.trim().length < 8)
+      return NextResponse.json({ error: 'La contraseña debe tener al menos 8 caracteres' }, { status: 400 })
+
     if (rol !== 'administrador' && !sucursalId)
       return NextResponse.json({ error: 'Sucursal requerida' }, { status: 400 })
 
@@ -94,9 +115,11 @@ export async function POST(request: NextRequest) {
         sucursal: { select: { id: true, nombre: true } },
       },
     })
+    await audit({ accion: 'USER_CREATED', actorId: user.userId, actorEmail: user.email, entidad: 'usuario', entidadId: usuario.id, ip: getClientIp(request), detalles: `rol: ${rol}` })
+
     return NextResponse.json(usuario, { status: 201 })
   } catch (err) {
-    console.error('[POST /api/admin/usuarios]', err)
+    logger.error('[POST /api/admin/usuarios]', err)
     return NextResponse.json({ error: 'Error al crear usuario' }, { status: 500 })
   }
 }

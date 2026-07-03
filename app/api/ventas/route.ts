@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import type { PrismaClient } from '@/app/generated/prisma/client/client'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 interface CartItem {
   productoId: number
@@ -10,6 +12,8 @@ interface CartItem {
   precioUnitario: number
   cantidad: number
 }
+
+const VALID_METODO_PAGO = ['efectivo', 'transferencia'] as const
 
 export async function POST(request: NextRequest) {
   const cookieStore = await cookies()
@@ -21,7 +25,7 @@ export async function POST(request: NextRequest) {
 
   const { items, metodoPago, claveRastreo, sucursalId: bodySucursalId } = (await request.json()) as {
     items: CartItem[]
-    metodoPago: 'efectivo' | 'transferencia'
+    metodoPago: string
     claveRastreo?: string
     sucursalId?: number
   }
@@ -35,12 +39,43 @@ export async function POST(request: NextRequest) {
   if (!items?.length || !metodoPago) {
     return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 })
   }
+
+  // H3 - Validate metodoPago
+  if (!VALID_METODO_PAGO.includes(metodoPago as typeof VALID_METODO_PAGO[number])) {
+    return NextResponse.json({ error: 'Método de pago inválido. Debe ser "efectivo" o "transferencia"' }, { status: 400 })
+  }
+
+  // H5 - Validate items: positive integer cantidad and productoId
+  for (const item of items) {
+    if (!Number.isInteger(item.productoId) || item.productoId < 1) {
+      return NextResponse.json({ error: 'productoId debe ser un entero positivo' }, { status: 400 })
+    }
+    if (!Number.isInteger(item.cantidad) || item.cantidad < 1) {
+      return NextResponse.json({ error: 'cantidad debe ser un entero positivo (>= 1)' }, { status: 400 })
+    }
+  }
+
   if (!ventaSucursalId) {
     return NextResponse.json({ error: 'Debes seleccionar una sucursal para procesar la venta' }, { status: 400 })
   }
 
   try {
     const venta = await prisma.$transaction(async (tx: Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>) => {
+      // C1 - Fetch actual product prices from the database
+      const productIds = items.map((i) => i.productoId)
+      const productos = await tx.producto.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true, precioUnitario: true, nombre: true },
+      })
+      const productoMap = new Map(productos.map((p) => [p.id, p]))
+
+      // Verify all products exist
+      for (const item of items) {
+        if (!productoMap.has(item.productoId)) {
+          throw new Error(`Producto con ID ${item.productoId} no encontrado`)
+        }
+      }
+
       // Validate stock in the sale's branch
       for (const item of items) {
         const inv = await tx.inventarioSucursal.findUnique({
@@ -51,12 +86,17 @@ export async function POST(request: NextRequest) {
             },
           },
         })
+        const producto = productoMap.get(item.productoId)!
         if (!inv || inv.stock < item.cantidad) {
-          throw new Error(`Stock insuficiente para "${item.nombre}"`)
+          throw new Error(`Stock insuficiente para "${producto.nombre}"`)
         }
       }
 
-      const subtotal   = items.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0)
+      // C1 - Calculate subtotal using DB prices, not client-supplied prices
+      const subtotal = items.reduce((s, i) => {
+        const dbPrice = Number(productoMap.get(i.productoId)!.precioUnitario)
+        return s + dbPrice * i.cantidad
+      }, 0)
       const ivaPct     = 0
       const totalConIva = subtotal
 
@@ -64,18 +104,21 @@ export async function POST(request: NextRequest) {
         data: {
           sucursalId:   ventaSucursalId,
           usuarioId:    user.userId,
-          metodoPago,
+          metodoPago:   metodoPago as 'efectivo' | 'transferencia',
           claveRastreo: metodoPago === 'transferencia' ? (claveRastreo?.trim() || null) : null,
           subtotal,
           ivaPorcentaje: ivaPct,
           totalConIva,
           detalles: {
-            create: items.map((i) => ({
-              productoId: i.productoId,
-              cantidad:   i.cantidad,
-              precioUnit: i.precioUnitario,
-              subtotal:   i.precioUnitario * i.cantidad,
-            })),
+            create: items.map((i) => {
+              const dbPrice = Number(productoMap.get(i.productoId)!.precioUnitario)
+              return {
+                productoId: i.productoId,
+                cantidad:   i.cantidad,
+                precioUnit: dbPrice,
+                subtotal:   dbPrice * i.cantidad,
+              }
+            }),
           },
         },
       })
@@ -96,10 +139,20 @@ export async function POST(request: NextRequest) {
       return venta
     })
 
+    await audit({ accion: 'SALE_CREATED', actorId: user.userId, actorEmail: user.email, entidad: 'venta', entidadId: venta.id, ip: getClientIp(request) })
+
     return NextResponse.json({ id: venta.id, totalConIva: venta.totalConIva })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al procesar la venta'
-    return NextResponse.json({ error: message }, { status: 422 })
+    // M3 - Don't leak raw error messages; only pass through known business errors
+    const rawMessage = err instanceof Error ? err.message : ''
+    const isBusinessError = rawMessage.startsWith('Stock insuficiente') || rawMessage.startsWith('Producto con ID')
+    if (!isBusinessError) {
+      logger.error('Error al procesar la venta:', err)
+    }
+    return NextResponse.json(
+      { error: isBusinessError ? rawMessage : 'Error al procesar la venta' },
+      { status: 422 }
+    )
   }
 }
 
@@ -109,7 +162,13 @@ export async function GET() {
   const user = token ? await verifyToken(token) : null
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
+  // M2 - Cross-branch data leak: cajeros only see their own branch
+  const where = user.rol === 'cajero'
+    ? { sucursalId: user.sucursalId ?? -1 }
+    : {}
+
   const ventas = await prisma.venta.findMany({
+    where,
     take: 20,
     orderBy: { fecha: 'desc' },
     include: {

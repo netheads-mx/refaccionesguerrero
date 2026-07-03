@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
-async function requireAdmin(request?: NextRequest) {
+async function requireAdmin() {
   const cookieStore = await cookies()
   const token = cookieStore.get(COOKIE_NAME)?.value
   const user = token ? await verifyToken(token) : null

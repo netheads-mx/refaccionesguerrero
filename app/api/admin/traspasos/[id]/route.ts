@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 // PATCH — admin approves or rejects a transfer
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -64,10 +66,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       })
     }
 
+    await audit({ accion: estatus === 'aprobado' ? 'TRASPASO_APPROVED' : 'TRASPASO_REJECTED', actorId: user.userId, actorEmail: user.email, entidad: 'traspaso', entidadId: traspasoId, ip: getClientIp(request) })
+
     return NextResponse.json({ ok: true })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al procesar traspaso'
-    console.error('[PATCH /api/admin/traspasos/[id]]', err)
-    return NextResponse.json({ error: message }, { status: 500 })
+    logger.error('[PATCH /api/admin/traspasos/[id]]', err)
+    return NextResponse.json({ error: 'Error al procesar traspaso' }, { status: 500 })
   }
 }

@@ -3,6 +3,9 @@ import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import type { PrismaClient } from '@/app/generated/prisma/client/client'
+import { logger } from '@/lib/logger'
+
+const VALID_METODO_PAGO = ['efectivo', 'transferencia'] as const
 
 export async function POST(
   request: NextRequest,
@@ -22,12 +25,17 @@ export async function POST(
   }
 
   const { metodoPago, claveRastreo } = (await request.json()) as {
-    metodoPago: 'efectivo' | 'transferencia'
+    metodoPago: string
     claveRastreo?: string
   }
 
   if (!metodoPago) {
     return NextResponse.json({ error: 'Método de pago requerido' }, { status: 400 })
+  }
+
+  // H3 - Validate metodoPago
+  if (!VALID_METODO_PAGO.includes(metodoPago as typeof VALID_METODO_PAGO[number])) {
+    return NextResponse.json({ error: 'Método de pago inválido. Debe ser "efectivo" o "transferencia"' }, { status: 400 })
   }
 
   try {
@@ -38,6 +46,13 @@ export async function POST(
 
     if (!cotizacion) {
       return NextResponse.json({ error: 'Cotización no encontrada' }, { status: 404 })
+    }
+
+    if (cotizacion.expiraEn && cotizacion.expiraEn < new Date()) {
+      return NextResponse.json({ error: 'Esta cotización ha expirado' }, { status: 400 })
+    }
+    if (cotizacion.convertida) {
+      return NextResponse.json({ error: 'Esta cotización ya fue convertida' }, { status: 400 })
     }
 
     // Non-admins can only convert quotes from their own branch
@@ -70,7 +85,7 @@ export async function POST(
         data: {
           sucursalId: cotizacion.sucursalId,
           usuarioId: user.userId,
-          metodoPago,
+          metodoPago: metodoPago as 'efectivo' | 'transferencia',
           claveRastreo: metodoPago === 'transferencia' ? (claveRastreo?.trim() || null) : null,
           subtotal,
           ivaPorcentaje: 0,
@@ -99,15 +114,23 @@ export async function POST(
         })
       }
 
-      // Delete the quote
-      await tx.cotizacion.delete({ where: { id: cotizacionId } })
+      // Mark the quote as converted
+      await tx.cotizacion.update({ where: { id: cotizacionId }, data: { convertida: true } })
 
       return venta
     })
 
     return NextResponse.json({ id: venta.id, totalConIva: venta.totalConIva })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al convertir la cotización'
-    return NextResponse.json({ error: message }, { status: 422 })
+    // M3 - Don't leak raw error messages; only pass through known business errors
+    const rawMessage = err instanceof Error ? err.message : ''
+    const isBusinessError = rawMessage.startsWith('Stock insuficiente')
+    if (!isBusinessError) {
+      logger.error('Error al convertir la cotización:', err)
+    }
+    return NextResponse.json(
+      { error: isBusinessError ? rawMessage : 'Error al convertir la cotización' },
+      { status: 422 }
+    )
   }
 }

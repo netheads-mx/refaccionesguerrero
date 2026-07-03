@@ -49,11 +49,13 @@ export async function DELETE(
     const numId = Number(id)
     if (!numId || isNaN(numId)) return NextResponse.json({ error: 'ID inválido' }, { status: 400 })
 
-    const modelos = await prisma.modeloAuto.findMany({ where: { marcaId: numId }, select: { id: true } })
-    const modeloIds = modelos.map((m: { id: number }) => m.id)
-    await prisma.versionAuto.deleteMany({ where: { modeloId: { in: modeloIds } } })
-    await prisma.modeloAuto.deleteMany({ where: { marcaId: numId } })
-    await prisma.marcaAuto.delete({ where: { id: numId } })
+    await prisma.$transaction(async (tx) => {
+      const modelos = await tx.modeloAuto.findMany({ where: { marcaId: numId }, select: { id: true } })
+      const modeloIds = modelos.map((m: { id: number }) => m.id)
+      await tx.versionAuto.deleteMany({ where: { modeloId: { in: modeloIds } } })
+      await tx.modeloAuto.deleteMany({ where: { marcaId: numId } })
+      await tx.marcaAuto.delete({ where: { id: numId } })
+    })
 
     return NextResponse.json({ ok: true })
   } catch (err) {

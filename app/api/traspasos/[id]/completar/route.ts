@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyToken, COOKIE_NAME } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { audit, getClientIp } from '@/lib/audit'
+import { logger } from '@/lib/logger'
 
 // POST — origin-branch cashier confirms the transfer is ready, inventory moves now
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -96,10 +98,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       },
     })
 
+    await audit({ accion: 'TRASPASO_COMPLETED', actorId: user.userId, actorEmail: user.email, entidad: 'traspaso', entidadId: traspasoId, ip: getClientIp(request) })
+
     return NextResponse.json({ ok: true })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al completar traspaso'
-    console.error('[POST /api/traspasos/[id]/completar]', err)
-    return NextResponse.json({ error: message }, { status: 500 })
+    logger.error('[POST /api/traspasos/[id]/completar]', err)
+    return NextResponse.json({ error: 'Error al completar traspaso' }, { status: 500 })
   }
 }
