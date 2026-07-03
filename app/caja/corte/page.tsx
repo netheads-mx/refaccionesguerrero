@@ -167,7 +167,7 @@ export default function CorteCajaPage() {
       setSuccessId(data.id)
       setConfirming(false)
       setGastos([])
-      generatePDF(data.id, preview, validGastos)
+      await generatePDF(data.id, preview, validGastos)
       loadPreview(selectedSucursal)
       loadCortes(selectedSucursal)
     } finally {
@@ -182,70 +182,110 @@ export default function CorteCajaPage() {
     const gastosTotal = corteGastos.reduce((s, g) => s + g.monto, 0)
     const neto = previewData.totals.totalConIva - gastosTotal
 
+    const ventasRows = previewData.ventas.map((v, i) =>
+      `<tr style="border-bottom: 1px solid #eee;">
+        <td style="padding: 6px 8px; font-size: 12px;">${i + 1}</td>
+        <td style="padding: 6px 8px; font-size: 12px;">${v.hora}</td>
+        <td style="padding: 6px 8px; font-size: 12px;">${v.usuario}</td>
+        <td style="padding: 6px 8px; font-size: 12px;">${v.metodoPago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</td>
+        <td style="padding: 6px 8px; font-size: 12px; text-align: right;">${fmt(v.subtotal)}</td>
+        <td style="padding: 6px 8px; font-size: 12px; text-align: right;">${fmt(v.totalConIva)}</td>
+      </tr>`
+    ).join('')
+
     const html = `
-      <div style="font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; max-width: 700px; margin: 0 auto; padding: 24px;">
+      <div style="font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; width: 660px; margin: 0 auto; padding: 24px;">
         <div style="text-align: center; margin-bottom: 24px; border-bottom: 2px solid #333; padding-bottom: 16px;">
           <h1 style="margin: 0; font-size: 22px; letter-spacing: 0.1em;">AUTOPARTES GUERRERO</h1>
           <p style="margin: 6px 0 0; font-size: 14px; color: #666;">Corte de Caja #${corteId}</p>
         </div>
-        <table style="width: 100%; margin-bottom: 20px; font-size: 13px;">
+
+        <table style="width: 100%; margin-bottom: 20px; font-size: 13px; border-collapse: collapse;">
           <tr><td style="padding: 4px 0; color: #666; width: 140px;">Fecha y hora:</td><td style="padding: 4px 0; text-transform: capitalize;">${fechaHora}</td></tr>
           <tr><td style="padding: 4px 0; color: #666;">Sucursal:</td><td style="padding: 4px 0;">${previewData.sucursalNombre}</td></tr>
           <tr><td style="padding: 4px 0; color: #666;">Realizado por:</td><td style="padding: 4px 0;">${user.nombre} ${user.apellido} (${user.rol})</td></tr>
+          <tr><td style="padding: 4px 0; color: #666;">Cantidad de ventas:</td><td style="padding: 4px 0;">${previewData.totals.count}</td></tr>
         </table>
-        <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 6px;">Resumen de Ventas</h3>
+
+        <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin: 20px 0 8px;">Detalle de Ventas</h3>
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px;">
-          <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Total de ventas</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${previewData.totals.count}</td></tr>
-          <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Efectivo</td><td style="padding: 8px 0; text-align: right; color: #16a34a;">${fmt(previewData.totals.efectivo)}</td></tr>
-          <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Transferencia</td><td style="padding: 8px 0; text-align: right; color: #9333ea;">${fmt(previewData.totals.transferencia)}</td></tr>
+          <thead>
+            <tr style="border-bottom: 2px solid #ddd; background: #f9f9f9;">
+              <th style="padding: 8px; text-align: left; color: #666; font-weight: 600;">#</th>
+              <th style="padding: 8px; text-align: left; color: #666; font-weight: 600;">Hora</th>
+              <th style="padding: 8px; text-align: left; color: #666; font-weight: 600;">Vendedor</th>
+              <th style="padding: 8px; text-align: left; color: #666; font-weight: 600;">Método</th>
+              <th style="padding: 8px; text-align: right; color: #666; font-weight: 600;">Subtotal</th>
+              <th style="padding: 8px; text-align: right; color: #666; font-weight: 600;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ventasRows}
+          </tbody>
+        </table>
+
+        <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin: 20px 0 8px;">Resumen de Ventas</h3>
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px;">
+          <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Efectivo</td><td style="padding: 8px 0; text-align: right; color: #16a34a; font-weight: 600;">${fmt(previewData.totals.efectivo)}</td></tr>
+          <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Transferencia</td><td style="padding: 8px 0; text-align: right; color: #9333ea; font-weight: 600;">${fmt(previewData.totals.transferencia)}</td></tr>
           <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">Subtotal (sin IVA)</td><td style="padding: 8px 0; text-align: right;">${fmt(previewData.totals.subtotal)}</td></tr>
           <tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0; color: #666;">IVA (16%)</td><td style="padding: 8px 0; text-align: right;">${fmt(previewData.totals.totalIva)}</td></tr>
-          <tr><td style="padding: 10px 0; font-weight: 700; font-size: 15px;">Total del día</td><td style="padding: 10px 0; text-align: right; font-weight: 700; font-size: 15px;">${fmt(previewData.totals.totalConIva)}</td></tr>
+          <tr style="border-bottom: 2px solid #333;"><td style="padding: 10px 0; font-weight: 700; font-size: 15px;">Total ventas</td><td style="padding: 10px 0; text-align: right; font-weight: 700; font-size: 15px;">${fmt(previewData.totals.totalConIva)}</td></tr>
         </table>
+
         ${corteGastos.length > 0 ? `
-          <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 6px;">Gastos</h3>
+          <h3 style="font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin: 20px 0 8px;">Gastos</h3>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px;">
             <thead>
-              <tr style="border-bottom: 1px solid #ddd;">
-                <th style="padding: 8px 0; text-align: left; color: #666; font-weight: 600;">Descripción</th>
-                <th style="padding: 8px 0; text-align: right; color: #666; font-weight: 600;">Monto</th>
+              <tr style="border-bottom: 2px solid #ddd; background: #f9f9f9;">
+                <th style="padding: 8px; text-align: left; color: #666; font-weight: 600;">Descripción</th>
+                <th style="padding: 8px; text-align: right; color: #666; font-weight: 600;">Monto</th>
               </tr>
             </thead>
             <tbody>
-              ${corteGastos.map(g => `<tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px 0;">${g.descripcion}</td><td style="padding: 8px 0; text-align: right; color: #dc2626;">${fmt(g.monto)}</td></tr>`).join('')}
-              <tr><td style="padding: 10px 0; font-weight: 700;">Total gastos</td><td style="padding: 10px 0; text-align: right; font-weight: 700; color: #dc2626;">${fmt(gastosTotal)}</td></tr>
+              ${corteGastos.map(g => `<tr style="border-bottom: 1px solid #eee;"><td style="padding: 8px;">${g.descripcion}</td><td style="padding: 8px; text-align: right; color: #dc2626;">${fmt(g.monto)}</td></tr>`).join('')}
+              <tr style="border-top: 2px solid #333;"><td style="padding: 10px 8px; font-weight: 700;">Total gastos</td><td style="padding: 10px 8px; text-align: right; font-weight: 700; color: #dc2626;">${fmt(gastosTotal)}</td></tr>
             </tbody>
           </table>
         ` : ''}
-        <div style="border-top: 2px solid #333; padding-top: 12px; display: flex; justify-content: space-between; font-size: 16px; font-weight: 700;">
-          <span>Neto del día</span>
-          <span>${fmt(neto)}</span>
-        </div>
+
+        <table style="width: 100%; border-collapse: collapse; border-top: 3px solid #333; margin-top: 10px;">
+          <tr>
+            <td style="padding: 14px 0; font-size: 16px; font-weight: 700;">Neto del día</td>
+            <td style="padding: 14px 0; font-size: 16px; font-weight: 700; text-align: right;">${fmt(neto)}</td>
+          </tr>
+        </table>
+
         <p style="text-align: center; color: #999; font-size: 11px; margin-top: 32px;">Documento generado el ${fechaHora}</p>
       </div>
     `
 
     const container = document.createElement('div')
-    container.style.position = 'fixed'
+    container.style.position = 'absolute'
     container.style.left = '-9999px'
+    container.style.top = '0'
     container.style.width = '700px'
     container.style.background = '#fff'
+    container.style.zIndex = '-1'
     container.innerHTML = html
     document.body.appendChild(container)
 
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    // Wait for layout to stabilize
+    await new Promise(r => setTimeout(r, 500))
 
-    const html2pdf = (await import('html2pdf.js')).default
-    const dateStr = now.toISOString().slice(0, 10)
-    await html2pdf().set({
-      margin: [10, 10, 10, 10],
-      filename: `CorteCaja_${corteId}_${dateStr}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, width: 700 },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-    }).from(container).save()
-
-    document.body.removeChild(container)
+    try {
+      const html2pdf = (await import('html2pdf.js')).default
+      const dateStr = now.toISOString().slice(0, 10)
+      await html2pdf().set({
+        margin: [10, 10, 10, 10],
+        filename: `CorteCaja_${corteId}_${dateStr}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, width: 700, scrollY: 0, windowWidth: 700 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      }).from(container).save()
+    } finally {
+      document.body.removeChild(container)
+    }
   }
 
   async function handleLogout() {
@@ -424,7 +464,7 @@ export default function CorteCajaPage() {
                     </h3>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', background: 'rgba(245,158,11,0.04)', border: '1px solid rgba(245,158,11,0.15)', borderRadius: '10px', padding: '16px' }}>
                       {[
-                        { label: 'Total ventas',    value: String(preview.totals.count),             plain: true },
+                        { label: 'Cant. ventas',     value: String(preview.totals.count),             plain: true },
                         { label: 'Efectivo',         value: fmt(preview.totals.efectivo),             color: '#22C55E' },
                         { label: 'Transferencia',    value: fmt(preview.totals.transferencia),        color: '#A855F7' },
                         { label: 'Subtotal (s/IVA)', value: fmt(preview.totals.subtotal) },

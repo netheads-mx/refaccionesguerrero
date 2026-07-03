@@ -18,6 +18,7 @@ interface Producto {
   stock: number
   sucursal: { nombre: string }
   otherBranch?: boolean
+  otherBranchId?: number | null
   otherBranchNombre?: string | null
 }
 
@@ -44,6 +45,21 @@ interface QuoteData {
 interface Sucursal {
   id: number
   nombre: string
+}
+
+interface Notificacion {
+  id: number
+  mensaje: string
+  leida: boolean
+  creadoEn: string
+  traspaso: {
+    id: number
+    estatus: string
+    cantidad: number
+    sucursalOrigen: { id: number; nombre: string }
+    sucursalDestino: { id: number; nombre: string }
+    producto: { id: number; nombre: string; numeroSerie: string }
+  } | null
 }
 
 interface CartItem {
@@ -87,11 +103,13 @@ function ProductCard({
   producto,
   onAdd,
   onDetail,
+  onRequestTransfer,
   inCart,
 }: {
   producto: Producto
   onAdd: (p: Producto) => void
   onDetail: (p: Producto) => void
+  onRequestTransfer: (p: Producto) => void
   inCart: boolean
 }) {
   const isOther = producto.otherBranch === true
@@ -196,13 +214,31 @@ function ProductCard({
           </span>
         </div>
 
-        {/* Not available hint */}
-        <div style={{ fontSize: '11px', color: '#4B5563', display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+        {/* Transfer request button */}
+        <button
+          onClick={() => onRequestTransfer(producto)}
+          style={{
+            width: '100%',
+            padding: '7px 12px',
+            borderRadius: '6px',
+            border: '1px solid rgba(99,102,241,0.35)',
+            background: 'rgba(99,102,241,0.10)',
+            color: '#A5B4FC',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            transition: 'background 0.12s',
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
           </svg>
-          No disponible en esta sucursal
-        </div>
+          Solicitar traspaso
+        </button>
       </div>
     )
   }
@@ -378,6 +414,56 @@ export default function CajaPage() {
   const [quoteClientName, setQuoteClientName] = useState('')
   const receiptIframeRef = useRef<HTMLIFrameElement>(null)
   const quoteIframeRef = useRef<HTMLIFrameElement>(null)
+  const [notificaciones, setNotificaciones] = useState<Notificacion[]>([])
+  const [notifCount, setNotifCount] = useState(0)
+  const [showNotifPanel, setShowNotifPanel] = useState(false)
+  const [completingTraspaso, setCompletingTraspaso] = useState<number | null>(null)
+
+  // Load notifications and poll every 30s
+  const loadNotificaciones = useCallback(async () => {
+    try {
+      const res = await fetch('/api/notificaciones')
+      if (res.ok) {
+        const json = await res.json()
+        setNotificaciones(json.data)
+        setNotifCount(json.noLeidas)
+      }
+    } catch { /* ignore */ }
+  }, [])
+
+  useEffect(() => {
+    loadNotificaciones()
+    const interval = setInterval(loadNotificaciones, 30000)
+    return () => clearInterval(interval)
+  }, [loadNotificaciones])
+
+  async function handleCompleteTraspaso(traspasoId: number) {
+    if (!confirm('¿Confirmas que el producto ya fue preparado y entregado para el traspaso?')) return
+    setCompletingTraspaso(traspasoId)
+    try {
+      const res = await fetch(`/api/traspasos/${traspasoId}/completar`, { method: 'POST' })
+      const data = await res.json()
+      if (res.ok) {
+        loadNotificaciones()
+      } else {
+        alert(data.error || 'Error al completar traspaso')
+      }
+    } catch {
+      alert('Error de red')
+    } finally {
+      setCompletingTraspaso(null)
+    }
+  }
+
+  async function markNotificationsRead() {
+    await fetch('/api/notificaciones', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ todas: true }),
+    })
+    setNotifCount(0)
+    setNotificaciones(prev => prev.map(n => ({ ...n, leida: true })))
+  }
 
   // Load user
   useEffect(() => {
@@ -554,6 +640,33 @@ export default function CajaPage() {
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' })
     router.push('/login')
+  }
+
+  async function handleRequestTransfer(producto: Producto) {
+    if (!producto.otherBranchId) return
+    const nota = prompt('Nota (opcional):')
+    if (nota === null) return // cancelled
+
+    try {
+      const res = await fetch('/api/traspasos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productoId: producto.id,
+          sucursalOrigenId: producto.otherBranchId,
+          cantidad: 1,
+          nota: nota || undefined,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        alert('Solicitud de traspaso creada correctamente')
+      } else {
+        alert(data.error || 'Error al solicitar traspaso')
+      }
+    } catch {
+      alert('Error de red al solicitar traspaso')
+    }
   }
 
   const cartIds = new Set(cart.map((i) => i.productoId))
@@ -1030,6 +1143,109 @@ export default function CajaPage() {
               Admin
             </a>
           )}
+          {/* Notification bell */}
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={() => { setShowNotifPanel(!showNotifPanel); if (!showNotifPanel) loadNotificaciones() }}
+              className="btn-ghost"
+              style={{ fontSize: '12px', padding: '7px 12px', position: 'relative' }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+              {notifCount > 0 && (
+                <span style={{
+                  position: 'absolute', top: '2px', right: '6px',
+                  background: '#EF4444', color: '#fff', fontSize: '9px', fontWeight: 700,
+                  minWidth: '16px', height: '16px', borderRadius: '999px',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  padding: '0 4px', lineHeight: 1,
+                }}>
+                  {notifCount}
+                </span>
+              )}
+            </button>
+
+            {/* Notification dropdown panel */}
+            {showNotifPanel && (
+              <>
+                <div onClick={() => setShowNotifPanel(false)} style={{ position: 'fixed', inset: 0, zIndex: 98 }} />
+                <div style={{
+                  position: 'absolute', top: '100%', right: 0, zIndex: 99,
+                  width: '380px', maxHeight: '480px', overflowY: 'auto',
+                  background: '#111827', border: '1px solid #1C2B3F', borderRadius: '10px',
+                  boxShadow: '0 12px 40px rgba(0,0,0,0.5)', marginTop: '6px',
+                }}>
+                  {/* Panel header */}
+                  <div style={{
+                    padding: '12px 16px', borderBottom: '1px solid #1C2B3F',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#E8EDFF' }}>Notificaciones</span>
+                    {notifCount > 0 && (
+                      <button
+                        onClick={markNotificationsRead}
+                        style={{
+                          background: 'none', border: 'none', color: '#F59E0B',
+                          fontSize: '11px', cursor: 'pointer', fontWeight: 600,
+                        }}
+                      >
+                        Marcar todas leídas
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Notifications list */}
+                  {notificaciones.length === 0 ? (
+                    <div style={{ padding: '32px 16px', textAlign: 'center', color: '#4B5563', fontSize: '13px' }}>
+                      Sin notificaciones
+                    </div>
+                  ) : (
+                    notificaciones.map(n => (
+                      <div key={n.id} style={{
+                        padding: '12px 16px', borderBottom: '1px solid #1C2B3F',
+                        background: n.leida ? 'transparent' : 'rgba(245,158,11,0.04)',
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                          {!n.leida && (
+                            <div style={{
+                              width: '7px', height: '7px', borderRadius: '50%',
+                              background: '#F59E0B', marginTop: '5px', flexShrink: 0,
+                            }} />
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: '12px', color: '#E8EDFF', lineHeight: 1.4 }}>{n.mensaje}</div>
+                            <div style={{ fontSize: '10px', color: '#4B5563', marginTop: '4px' }}>
+                              {new Date(n.creadoEn).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                            {/* Show "Confirmar entrega" button if this is an approved transfer at the user's branch */}
+                            {n.traspaso && n.traspaso.estatus === 'aprobado' && user?.sucursalId === n.traspaso.sucursalOrigen.id && (
+                              <button
+                                onClick={() => handleCompleteTraspaso(n.traspaso!.id)}
+                                disabled={completingTraspaso === n.traspaso.id}
+                                style={{
+                                  marginTop: '8px', padding: '5px 14px', borderRadius: '6px',
+                                  border: '1px solid rgba(34,197,94,0.4)',
+                                  background: 'rgba(34,197,94,0.12)', color: '#22C55E',
+                                  fontSize: '11px', fontWeight: 600, cursor: 'pointer',
+                                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                }}
+                              >
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="20 6 9 17 4 12"/>
+                                </svg>
+                                {completingTraspaso === n.traspaso.id ? 'Procesando...' : 'Confirmar entrega'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </div>
           <button onClick={handleLogout} className="btn-ghost" style={{ fontSize: '12px', padding: '7px 12px' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
@@ -1061,7 +1277,7 @@ export default function CajaPage() {
         {/* Brand */}
         <select
           value={filterMarca}
-          onChange={(e) => setFilterMarca(e.target.value)}
+          onChange={(e) => { setFilterMarca(e.target.value); setFilterModelo('') }}
           style={{
             appearance: 'none',
             background: '#111827',
@@ -1240,6 +1456,7 @@ export default function CajaPage() {
                   producto={p}
                   onAdd={addToCart}
                   onDetail={setSelectedProduct}
+                  onRequestTransfer={handleRequestTransfer}
                   inCart={cartIds.has(p.id)}
                 />
               ))}

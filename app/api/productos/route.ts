@@ -80,6 +80,7 @@ export async function GET(request: NextRequest) {
       : p.inventario.reduce((s: number, i: { stock: number }) => s + i.stock, 0),
     sucursal: { nombre: p.inventario[0]?.sucursal?.nombre ?? 'Sin sucursal' },
     otherBranch: false,
+    otherBranchId: null as number | null,
     otherBranchNombre: null as string | null,
   }))
 
@@ -104,7 +105,7 @@ export async function GET(request: NextRequest) {
       include: {
         inventario: {
           where: { stock: { gt: 0 }, sucursalId: { not: effectiveSucursalId } },
-          select: { stock: true, sucursal: { select: { nombre: true } } },
+          select: { stock: true, sucursalId: true, sucursal: { select: { nombre: true } } },
           take: 1,
         },
       },
@@ -122,6 +123,7 @@ export async function GET(request: NextRequest) {
       stock:          p.inventario[0]?.stock ?? 0,
       sucursal:       { nombre: p.inventario[0]?.sucursal?.nombre ?? 'Otra sucursal' },
       otherBranch:    true,
+      otherBranchId: p.inventario[0]?.sucursalId ?? null,
       otherBranchNombre: p.inventario[0]?.sucursal?.nombre ?? 'Otra sucursal',
     }))
   }

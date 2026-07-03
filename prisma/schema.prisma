@@ -33,6 +33,8 @@ model Sucursal {
   ventas        Venta[]
   cortesCaja    CorteCaja[]
   cotizaciones  Cotizacion[]
+  traspasosOrigen  Traspaso[] @relation("traspaso_origen")
+  traspasosDestino Traspaso[] @relation("traspaso_destino")
 
   @@map("sucursales")
 }
@@ -52,6 +54,9 @@ model Usuario {
   ventas        Venta[]
   cortesCaja    CorteCaja[]
   cotizaciones  Cotizacion[]
+  traspasosSolicitados Traspaso[] @relation("traspaso_solicitado")
+  traspasosAprobados   Traspaso[] @relation("traspaso_aprobado")
+  notificaciones       Notificacion[]
 
   @@map("usuarios")
 }
@@ -74,6 +79,7 @@ model Producto {
   inventario          InventarioSucursal[]
   ventaDetalles       VentaDetalle[]
   cotizacionDetalles  CotizacionDetalle[]
+  traspasos           Traspaso[]
 
   @@map("productos")
 }
@@ -145,6 +151,50 @@ model GastoCaja {
   corte CorteCaja @relation(fields: [corteId], references: [id], onDelete: Cascade)
 
   @@map("gastos_caja")
+}
+
+enum EstatusTraspaso {
+  pendiente
+  aprobado
+  completado
+  rechazado
+}
+
+model Traspaso {
+  id                Int             @id @default(autoincrement())
+  productoId        Int             @map("producto_id")
+  sucursalOrigenId  Int             @map("sucursal_origen_id")
+  sucursalDestinoId Int             @map("sucursal_destino_id")
+  cantidad          Int             @default(1)
+  estatus           EstatusTraspaso @default(pendiente)
+  solicitadoPorId   Int             @map("solicitado_por_id")
+  aprobadoPorId     Int?            @map("aprobado_por_id")
+  nota              String?         @db.VarChar(300)
+  creadoEn          DateTime        @default(now()) @map("creado_en")
+  actualizadoEn     DateTime?       @map("actualizado_en")
+
+  producto        Producto @relation(fields: [productoId], references: [id])
+  sucursalOrigen  Sucursal @relation("traspaso_origen", fields: [sucursalOrigenId], references: [id])
+  sucursalDestino Sucursal @relation("traspaso_destino", fields: [sucursalDestinoId], references: [id])
+  solicitadoPor   Usuario  @relation("traspaso_solicitado", fields: [solicitadoPorId], references: [id])
+  aprobadoPor     Usuario? @relation("traspaso_aprobado", fields: [aprobadoPorId], references: [id])
+  notificaciones  Notificacion[]
+
+  @@map("traspasos")
+}
+
+model Notificacion {
+  id          Int      @id @default(autoincrement())
+  usuarioId   Int      @map("usuario_id")
+  traspasoId  Int?     @map("traspaso_id")
+  mensaje     String   @db.VarChar(500)
+  leida       Boolean  @default(false)
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  usuario  Usuario   @relation(fields: [usuarioId], references: [id])
+  traspaso Traspaso? @relation(fields: [traspasoId], references: [id])
+
+  @@map("notificaciones")
 }
 
 // ─── Car catalogue ───────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import Link from 'next/link'
 
 interface VentaDetalle {
   id: number
@@ -132,7 +133,7 @@ export default function VentasPage() {
         </div>
 
         {/* Summary strip */}
-        <div style={{ display: 'flex', gap: '16px' }}>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
           <div className="card" style={{ padding: '12px 20px', textAlign: 'center' }}>
             <div style={{ fontSize: '11px', color: '#8896B3', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
               {hasFilters ? 'Filtradas' : 'Total ventas'}
@@ -149,6 +150,12 @@ export default function VentasPage() {
               {fmt(summary.total)}
             </div>
           </div>
+          <Link href="/caja/corte" className="btn-accent" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+            </svg>
+            Realizar corte
+          </Link>
         </div>
       </div>
 

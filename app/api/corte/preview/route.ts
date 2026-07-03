@@ -25,13 +25,26 @@ export async function GET(request: NextRequest) {
     if (!sucursal) return NextResponse.json({ error: 'Sucursal no encontrada' }, { status: 404 })
 
     // Use Mexico City timezone so "today" matches the user's local date
-    const mxNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' }))
-    const hoyInicio = new Date(mxNow); hoyInicio.setHours(0, 0, 0, 0)
-    const hoyFin    = new Date(mxNow); hoyFin.setHours(23, 59, 59, 999)
-    // Convert back to UTC for the database query
-    const offset = mxNow.getTime() - new Date().getTime()
-    const hoyInicioUTC = new Date(hoyInicio.getTime() - offset)
-    const hoyFinUTC    = new Date(hoyFin.getTime() - offset)
+    const now = new Date()
+    const dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Mexico_City',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false,
+    })
+    const p: Record<string, number> = {}
+    for (const part of dtf.formatToParts(now)) {
+      if (part.type !== 'literal') p[part.type] = Number(part.value)
+    }
+    // Compute offset: UTC - MX (ms)
+    const mxNowMs  = Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second)
+    const utcNowMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds())
+    const offsetMs = utcNowMs - mxNowMs
+    // Midnight and end-of-day in Mexico City, expressed as UTC
+    const hoyInicioUTC = new Date(Date.UTC(p.year, p.month - 1, p.day, 0, 0, 0, 0) + offsetMs)
+    const hoyFinUTC    = new Date(Date.UTC(p.year, p.month - 1, p.day, 23, 59, 59, 999) + offsetMs)
+
+    console.log('[corte/preview] MX date:', `${p.year}-${p.month}-${p.day}`, 'offset:', offsetMs / 3600000, 'h', 'range:', hoyInicioUTC.toISOString(), '→', hoyFinUTC.toISOString())
 
     const ventas = await prisma.venta.findMany({
       where: { sucursalId, corteId: null, fecha: { gte: hoyInicioUTC, lte: hoyFinUTC } },
