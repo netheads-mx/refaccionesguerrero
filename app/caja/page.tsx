@@ -400,6 +400,7 @@ export default function CajaPage() {
   const [marcasOptions, setMarcasOptions] = useState<string[]>([])
   const [modelosOptions, setModelosOptions] = useState<string[]>([])
   const [aniosOptions, setAniosOptions] = useState<number[]>([])
+  const [modelosPorMarca, setModelosPorMarca] = useState<Record<string, string[]>>({})
   const [cart, setCart] = useState<CartItem[]>([])
   const [showCheckout, setShowCheckout] = useState(false)
   const [metodo, setMetodo] = useState<'efectivo' | 'transferencia'>('efectivo')
@@ -503,10 +504,11 @@ export default function CajaPage() {
   useEffect(() => {
     fetch('/api/productos/filters')
       .then(r => r.json())
-      .then((d: { marcas: string[]; modelos: string[]; anios: number[] }) => {
+      .then((d: { marcas: string[]; modelos: string[]; anios: number[]; modelosPorMarca: Record<string, string[]> }) => {
         setMarcasOptions(d.marcas ?? [])
         setModelosOptions(d.modelos ?? [])
         setAniosOptions(d.anios ?? [])
+        setModelosPorMarca(d.modelosPorMarca ?? {})
       })
       .catch(() => {})
   }, [])
@@ -1319,7 +1321,7 @@ export default function CajaPage() {
           }}
         >
           <option value="">Modelo</option>
-          {modelosOptions.map(m => (
+          {(filterMarca ? (modelosPorMarca[filterMarca] ?? []) : modelosOptions).map(m => (
             <option key={m} value={m}>{m}</option>
           ))}
         </select>

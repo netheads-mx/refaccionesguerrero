@@ -17,6 +17,20 @@ export async function GET() {
   const marcas = [...new Set(productos.map(p => p.marca).filter(Boolean) as string[])].sort()
   const modelos = [...new Set(productos.map(p => p.modelo).filter(Boolean) as string[])].sort()
 
+  // Build brand → models mapping
+  const modelosPorMarca: Record<string, string[]> = {}
+  for (const p of productos) {
+    if (p.marca && p.modelo) {
+      if (!modelosPorMarca[p.marca]) modelosPorMarca[p.marca] = []
+      if (!modelosPorMarca[p.marca].includes(p.modelo)) {
+        modelosPorMarca[p.marca].push(p.modelo)
+      }
+    }
+  }
+  for (const key of Object.keys(modelosPorMarca)) {
+    modelosPorMarca[key].sort()
+  }
+
   // Collect all years from the ranges
   const yearsSet = new Set<number>()
   for (const p of productos) {
@@ -29,5 +43,5 @@ export async function GET() {
   }
   const anios = [...yearsSet].sort((a, b) => b - a)
 
-  return NextResponse.json({ marcas, modelos, anios })
+  return NextResponse.json({ marcas, modelos, anios, modelosPorMarca })
 }
