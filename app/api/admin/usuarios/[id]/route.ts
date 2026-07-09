@@ -1,26 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { verifyToken, COOKIE_NAME } from '@/lib/auth'
+import { requireAuth, AuthError } from '@/lib/auth'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { audit, getClientIp } from '@/lib/audit'
 import { logger } from '@/lib/logger'
 
-// User management is restricted to administrators only
-async function requireAdministrador() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get(COOKIE_NAME)?.value
-  const user = token ? await verifyToken(token) : null
-  if (!user || user.rol !== 'administrador') return null
-  return user
-}
-
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireAdministrador()
-  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  let user
+  try { user = await requireAuth(['administrador']) } catch (e) {
+    return NextResponse.json({ error: e instanceof AuthError ? e.message : 'No autorizado' }, { status: e instanceof AuthError ? e.status : 401 })
+  }
 
   try {
     const { id } = await params
@@ -87,8 +79,9 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireAdministrador()
-  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  try { await requireAuth(['administrador']) } catch (e) {
+    return NextResponse.json({ error: e instanceof AuthError ? e.message : 'No autorizado' }, { status: e instanceof AuthError ? e.status : 401 })
+  }
 
   try {
     const { id } = await params

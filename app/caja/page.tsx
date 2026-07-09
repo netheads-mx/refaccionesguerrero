@@ -819,6 +819,12 @@ export default function CajaPage() {
     setQuoteClientName('')
   }
 
+  function escapeHtml(str: string): string {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+              .replace(/'/g, '&#039;')
+  }
+
   function buildQuoteHtml(q: QuoteData): string {
     const fmtMXN = (n: number) =>
       new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
@@ -826,9 +832,9 @@ export default function CajaPage() {
     const itemRows = q.items.map((i, idx) => `
       <tr>
         <td style="padding:8px 10px;border-bottom:1px solid #e5e5e5;font-size:12px;">
-          <strong>${i.nombre}</strong><br/>
-          <span style="color:#888;font-size:10px;">SN: ${i.numeroSerie}</span>
-          ${i.marca || i.modelo ? `<br/><span style="color:#888;font-size:10px;">${[i.marca, i.modelo].filter(Boolean).join(' · ')}</span>` : ''}
+          <strong>${escapeHtml(i.nombre)}</strong><br/>
+          <span style="color:#888;font-size:10px;">SN: ${escapeHtml(i.numeroSerie)}</span>
+          ${i.marca || i.modelo ? `<br/><span style="color:#888;font-size:10px;">${[i.marca, i.modelo].filter(Boolean).map(s => escapeHtml(s as string)).join(' · ')}</span>` : ''}
         </td>
         <td style="padding:8px 6px;border-bottom:1px solid #e5e5e5;text-align:center;font-size:12px;">${i.cantidad}</td>
         <td style="padding:8px 6px;border-bottom:1px solid #e5e5e5;text-align:right;font-size:12px;">${fmtMXN(i.precioUnitario)}</td>
@@ -871,17 +877,17 @@ export default function CajaPage() {
   <div class="header">
     <div class="brand">
       <h1>Autopartes Guerrero</h1>
-      <p>${q.sucursal}</p>
+      <p>${escapeHtml(q.sucursal)}</p>
     </div>
     <div class="doc-type">
       <h2>Cotización</h2>
-      <p>${q.fecha}</p>
+      <p>${escapeHtml(q.fecha)}</p>
     </div>
   </div>
 
   <div class="meta">
-    ${q.nombreCliente ? `<div class="row"><span class="label">Cliente</span><span>${q.nombreCliente}</span></div>` : ''}
-    <div class="row"><span class="label">Vendedor</span><span>${q.vendedor}</span></div>
+    ${q.nombreCliente ? `<div class="row"><span class="label">Cliente</span><span>${escapeHtml(q.nombreCliente)}</span></div>` : ''}
+    <div class="row"><span class="label">Vendedor</span><span>${escapeHtml(q.vendedor)}</span></div>
     <div class="row"><span class="label">Artículos</span><span>${q.items.reduce((s, i) => s + i.cantidad, 0)}</span></div>
   </div>
 
@@ -910,8 +916,8 @@ export default function CajaPage() {
   </div>
 
   <div class="footer">
-    <p>Autopartes Guerrero — ${q.sucursal}</p>
-    <p style="margin-top:4px;">Cotización generada el ${q.fecha}</p>
+    <p>Autopartes Guerrero — ${escapeHtml(q.sucursal)}</p>
+    <p style="margin-top:4px;">Cotización generada el ${escapeHtml(q.fecha)}</p>
   </div>
 </body>
 </html>`
