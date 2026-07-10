@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { verifyToken, COOKIE_NAME } from '@/lib/auth'
+import { requireAuth, AuthError } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 
 const inventarioInclude = {
@@ -10,20 +9,14 @@ const inventarioInclude = {
   },
 }
 
-async function requireAdmin() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get(COOKIE_NAME)?.value
-  const user = token ? await verifyToken(token) : null
-  if (!user || user.rol === 'cajero') return null
-  return user
-}
-
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireAdmin()
-  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  let user
+  try { user = await requireAuth(['administrador', 'manager']) } catch (e) {
+    return NextResponse.json({ error: e instanceof AuthError ? e.message : 'No autorizado' }, { status: e instanceof AuthError ? e.status : 401 })
+  }
 
   try {
     const { id } = await params
@@ -49,7 +42,7 @@ export async function PATCH(
         anioInicio:     anioInicio ? Number(anioInicio) : null,
         anioFin:        anioFin    ? Number(anioFin)    : null,
         precioUnitario: Number(precioUnitario),
-        ...(activo !== undefined ? { activo } : {}),
+        ...(activo !== undefined && typeof activo === 'boolean' && user.rol === 'administrador' ? { activo } : {}),
       },
       include: inventarioInclude,
     })
@@ -90,8 +83,9 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireAdmin()
-  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  try { await requireAuth(['administrador', 'manager']) } catch (e) {
+    return NextResponse.json({ error: e instanceof AuthError ? e.message : 'No autorizado' }, { status: e instanceof AuthError ? e.status : 401 })
+  }
 
   try {
     const { id } = await params

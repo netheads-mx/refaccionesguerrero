@@ -21,6 +21,7 @@ type AuditAction =
   | 'COTIZACION_CONVERTED'
   | 'MFA_ENABLED'
   | 'MFA_DISABLED'
+  | 'INVENTORY_BULK_UPDATE'
 
 interface AuditEntry {
   accion: AuditAction

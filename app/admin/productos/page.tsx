@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { ImportarModal } from './ImportarModal'
+import { ActualizarInventarioModal } from './ActualizarInventarioModal'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -91,6 +92,8 @@ export default function ProductosPage() {
 
   // Import modal
   const [importOpen, setImportOpen] = useState(false)
+  // Update inventory modal
+  const [updateInvOpen, setUpdateInvOpen] = useState(false)
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -171,6 +174,17 @@ export default function ProductosPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+          <button
+            onClick={() => setUpdateInvOpen(true)}
+            className="btn-ghost"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', fontSize: '13px' }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            Actualizar inventario
+          </button>
           <button
             onClick={() => setImportOpen(true)}
             className="btn-ghost"
@@ -425,6 +439,12 @@ export default function ProductosPage() {
       <ImportarModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
+        onDone={() => fetchProductos(page, query, limit)}
+      />
+
+      <ActualizarInventarioModal
+        open={updateInvOpen}
+        onClose={() => setUpdateInvOpen(false)}
         onDone={() => fetchProductos(page, query, limit)}
       />
     </div>
