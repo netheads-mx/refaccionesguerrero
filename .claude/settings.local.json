@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm -v)",
+      "Bash(pkill -f \"next dev\" -n)",
+      "Bash(curl -m 8 -sv http://localhost:3000/)",
+      "Bash(xargs -I{} echo {})",
+      "Bash(node -e ' *)",
+      "Bash(time curl -m 40 -s -o /tmp/home3.html -w \"HTTP %{http_code} in %{time_total}s\\\\n\" http://localhost:3000/)",
+      "Bash(brctl status *)",
+      "Bash(ps *)",
+      "Bash(kill -9 17457 18021)",
+      "Bash(pkill -9 -f \"node_modules/.bin/next\")",
+      "Bash(pkill -9 -f \"postcss.js\")",
+      "Bash(pkill -9 -f \"next dev\")",
+      "Bash(kill -9 18102)",
+      "Bash(awk '$2==18124 || $3==18124')",
+      "Bash(kill -9 17463)",
+      "Bash(git ls-remote *)"
+    ]
+  }
+}
