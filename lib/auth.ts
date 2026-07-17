@@ -3,13 +3,16 @@ import { randomBytes } from 'crypto'
 import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
 
-const secret = new TextEncoder().encode(process.env.JWT_SECRET!)
-const COOKIE_NAME = 'ag_token'
-
 // R-06: JWT secret validation
-if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET environment variable is not set')
+}
+if (process.env.JWT_SECRET.length < 32) {
   console.warn('[SECURITY] JWT_SECRET should be at least 32 characters for adequate security')
 }
+
+const secret = new TextEncoder().encode(process.env.JWT_SECRET)
+const COOKIE_NAME = 'ag_token'
 
 export { COOKIE_NAME }
 

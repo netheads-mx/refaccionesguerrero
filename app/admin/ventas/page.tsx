@@ -16,6 +16,7 @@ interface Venta {
   fecha: string
   metodoPago: string
   subtotal: number
+  descuentoPorcentaje: number
   ivaPorcentaje: number
   totalConIva: number
   usuario: { id: number; nombre: string; apellido: string }
@@ -250,7 +251,7 @@ export default function VentasPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #1C2B3F' }}>
-                {['#', 'Fecha', 'Vendedor', 'Sucursal', 'Método', 'Subtotal', 'IVA', 'Total', ''].map(h => (
+                {['#', 'Fecha', 'Vendedor', 'Sucursal', 'Método', 'Subtotal', 'Desc.', 'IVA', 'Total', ''].map(h => (
                   <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '11px', color: '#8896B3', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
                     {h}
                   </th>
@@ -286,6 +287,7 @@ export default function VentasPage() {
                       </span>
                     </td>
                     <td style={{ padding: '13px 16px', fontSize: '13px', color: '#8896B3' }}>{fmt(Number(v.subtotal))}</td>
+                    <td style={{ padding: '13px 16px', fontSize: '13px', color: Number(v.descuentoPorcentaje) > 0 ? '#EF4444' : '#8896B3' }}>{Number(v.descuentoPorcentaje) > 0 ? `${Number(v.descuentoPorcentaje)}%` : '—'}</td>
                     <td style={{ padding: '13px 16px', fontSize: '13px', color: '#8896B3' }}>{Number(v.ivaPorcentaje)}%</td>
                     <td style={{ padding: '13px 16px', fontSize: '14px', fontWeight: 700, color: '#F59E0B' }}>{fmt(Number(v.totalConIva))}</td>
                     <td style={{ padding: '13px 16px' }}>
@@ -301,7 +303,7 @@ export default function VentasPage() {
 
                   {expandedId === v.id && (
                     <tr style={{ borderBottom: '1px solid #1C2B3F' }}>
-                      <td colSpan={9} style={{ padding: '0 16px 16px 40px', background: 'rgba(245,158,11,0.03)' }}>
+                      <td colSpan={10} style={{ padding: '0 16px 16px 40px', background: 'rgba(245,158,11,0.03)' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '8px' }}>
                           <thead>
                             <tr>

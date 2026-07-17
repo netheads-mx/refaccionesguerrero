@@ -28,6 +28,9 @@ interface ReceiptData {
   cajero: string
   sucursal: string
   items: { nombre: string; numeroSerie: string; cantidad: number; precioUnitario: number; subtotal: number }[]
+  subtotalBruto: number
+  descuentoPorcentaje: number
+  descuentoMonto: number
   total: number
   metodoPago: string
   claveRastreo?: string
@@ -410,6 +413,9 @@ export default function CajaPage() {
   const [selectedProduct, setSelectedProduct] = useState<Producto | null>(null)
   const [cashGiven, setCashGiven] = useState('')
   const [claveRastreo, setClaveRastreo] = useState('')
+  const [aplicarDescuento, setAplicarDescuento] = useState(false)
+  const [descuentoPct, setDescuentoPct] = useState('')
+  const [maxDescuento, setMaxDescuento] = useState(35)
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null)
   const [quoteData, setQuoteData] = useState<QuoteData | null>(null)
   const [quoteClientName, setQuoteClientName] = useState('')
@@ -513,6 +519,14 @@ export default function CajaPage() {
       .catch(() => {})
   }, [])
 
+  // Load max discount config
+  useEffect(() => {
+    fetch('/api/configuracion?clave=max_descuento_porcentaje')
+      .then(r => r.json())
+      .then(d => { if (d.valor !== null) setMaxDescuento(parseFloat(d.valor)) })
+      .catch(() => {})
+  }, [])
+
   // Search
   const search = useCallback(async (q: string) => {
     setLoading(true)
@@ -580,7 +594,9 @@ export default function CajaPage() {
 
   // Totals
   const subtotal = cart.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0)
-  const total = subtotal
+  const descuentoValido = aplicarDescuento && descuentoPct !== '' && !isNaN(parseFloat(descuentoPct)) && parseFloat(descuentoPct) >= 0 && parseFloat(descuentoPct) <= maxDescuento
+  const descuentoMonto = descuentoValido ? subtotal * (parseFloat(descuentoPct) / 100) : 0
+  const total = subtotal - descuentoMonto
 
   // Checkout
   async function handleCheckout() {
@@ -599,6 +615,7 @@ export default function CajaPage() {
           })),
           metodoPago: metodo,
           claveRastreo: metodo === 'transferencia' ? claveRastreo : undefined,
+          descuentoPorcentaje: descuentoValido ? parseFloat(descuentoPct) : 0,
           sucursalId: selectedSucursalId ?? undefined,
         }),
       })
@@ -609,6 +626,9 @@ export default function CajaPage() {
       }
 
       // Capture receipt data before clearing cart
+      const receiptSubtotal = cart.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0)
+      const receiptDescPct = descuentoValido ? parseFloat(descuentoPct) : 0
+      const receiptDescMonto = receiptSubtotal * (receiptDescPct / 100)
       setReceiptData({
         ventaId: data.id,
         fecha: new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' }),
@@ -621,7 +641,10 @@ export default function CajaPage() {
           precioUnitario: i.precioUnitario,
           subtotal: i.precioUnitario * i.cantidad,
         })),
-        total: cart.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0),
+        subtotalBruto: receiptSubtotal,
+        descuentoPorcentaje: receiptDescPct,
+        descuentoMonto: receiptDescMonto,
+        total: receiptSubtotal - receiptDescMonto,
         metodoPago: metodo === 'efectivo' ? 'Efectivo' : 'Transferencia',
         claveRastreo: metodo === 'transferencia' && claveRastreo ? claveRastreo : undefined,
       })
@@ -630,6 +653,8 @@ export default function CajaPage() {
       setShowCheckout(false)
       setCashGiven('')
       setClaveRastreo('')
+      setAplicarDescuento(false)
+      setDescuentoPct('')
       setCart([])
       search(query) // refresh stock
     } catch {
@@ -744,6 +769,10 @@ export default function CajaPage() {
   </table>
 
   <div class="totals">
+    ${r.descuentoPorcentaje > 0 ? `
+    <div><span>Subtotal</span><span>${fmtMXN(r.subtotalBruto)}</span></div>
+    <div style="color:#EF4444;"><span>Descuento (${r.descuentoPorcentaje}%)</span><span>-${fmtMXN(r.descuentoMonto)}</span></div>
+    ` : ''}
     <div class="grand"><span>Total</span><span>${fmtMXN(r.total)}</span></div>
   </div>
 
@@ -1725,14 +1754,14 @@ export default function CajaPage() {
             zIndex: 100,
             padding: '24px',
           }}
-          onClick={(e) => { if (e.target === e.currentTarget) { setShowCheckout(false); setCashGiven(''); setClaveRastreo('') } }}
+          onClick={(e) => { if (e.target === e.currentTarget) { setShowCheckout(false); setCashGiven(''); setClaveRastreo(''); setAplicarDescuento(false); setDescuentoPct('') } }}
         >
           <div
             className="card animate-fade-up"
             style={{ width: '100%', maxWidth: '780px', padding: '36px', position: 'relative' }}
           >
             <button
-              onClick={() => { setShowCheckout(false); setCashGiven(''); setClaveRastreo('') }}
+              onClick={() => { setShowCheckout(false); setCashGiven(''); setClaveRastreo(''); setAplicarDescuento(false); setDescuentoPct('') }}
               style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', cursor: 'pointer', color: '#374151' }}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1798,9 +1827,23 @@ export default function CajaPage() {
                     </div>
                   ))}
                   {/* Subtotals */}
-                  <div style={{ borderTop: '2px solid #1C2B3F', padding: '10px 14px', display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontFamily: 'var(--font-syne)', fontWeight: 700, fontSize: '14px', color: '#E8EDFF' }}>Total</span>
-                    <span style={{ fontFamily: 'var(--font-syne)', fontWeight: 800, fontSize: '18px', color: '#22C55E' }}>{fmt(total)}</span>
+                  <div style={{ borderTop: '2px solid #1C2B3F', padding: '10px 14px' }}>
+                    {descuentoValido && (
+                      <>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                          <span style={{ fontSize: '13px', color: '#8896B3' }}>Subtotal</span>
+                          <span style={{ fontSize: '13px', color: '#8896B3' }}>{fmt(subtotal)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                          <span style={{ fontSize: '13px', color: '#EF4444' }}>Descuento ({descuentoPct}%)</span>
+                          <span style={{ fontSize: '13px', color: '#EF4444' }}>-{fmt(descuentoMonto)}</span>
+                        </div>
+                      </>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontFamily: 'var(--font-syne)', fontWeight: 700, fontSize: '14px', color: '#E8EDFF' }}>Total</span>
+                      <span style={{ fontFamily: 'var(--font-syne)', fontWeight: 800, fontSize: '18px', color: '#22C55E' }}>{fmt(total)}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1841,6 +1884,65 @@ export default function CajaPage() {
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Discount */}
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div title="Un descuento solo debe de ser aplicado cuando la administración lo haya autorizado" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.4)', cursor: 'help', flexShrink: 0 }}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                      </svg>
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={aplicarDescuento}
+                        onChange={(e) => { setAplicarDescuento(e.target.checked); if (!e.target.checked) setDescuentoPct('') }}
+                        style={{ width: '16px', height: '16px', accentColor: '#F59E0B', cursor: 'pointer' }}
+                      />
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#E8EDFF' }}>Aplicar descuento</span>
+                    </label>
+                  </div>
+                  <p style={{ fontSize: '11px', color: '#F59E0B', marginTop: '6px', marginLeft: '28px' }}>
+                    Un descuento solo debe de ser aplicado cuando la administración lo haya autorizado
+                  </p>
+                  {aplicarDescuento && (
+                    <div style={{ marginTop: '10px' }}>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type="number"
+                          min={0}
+                          max={maxDescuento}
+                          step={1}
+                          placeholder={`0 – ${maxDescuento}`}
+                          value={descuentoPct}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            if (val === '' || (parseFloat(val) >= 0 && parseFloat(val) <= maxDescuento)) {
+                              setDescuentoPct(val)
+                            }
+                          }}
+                          className="input-base"
+                          style={{ paddingRight: '28px', fontFamily: 'var(--font-syne)', fontWeight: 700, fontSize: '15px' }}
+                        />
+                        <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#8896B3', fontSize: '14px', fontWeight: 600, pointerEvents: 'none' }}>%</span>
+                      </div>
+                      {descuentoPct !== '' && parseFloat(descuentoPct) > maxDescuento && (
+                        <div style={{ marginTop: '6px', fontSize: '12px', color: '#EF4444', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                          </svg>
+                          El descuento máximo permitido es {maxDescuento}%
+                        </div>
+                      )}
+                      {descuentoValido && (
+                        <div style={{ marginTop: '6px', fontSize: '12px', color: '#F59E0B' }}>
+                          Descuento: -{fmt(descuentoMonto)}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Clave de rastreo (transferencia) */}

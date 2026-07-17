@@ -23,11 +23,22 @@ export async function POST(request: NextRequest) {
   const user = await verifyToken(token)
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const { items, metodoPago, claveRastreo, sucursalId: bodySucursalId } = (await request.json()) as {
+  const { items, metodoPago, claveRastreo, descuentoPorcentaje: bodyDescuento, sucursalId: bodySucursalId } = (await request.json()) as {
     items: CartItem[]
     metodoPago: string
     claveRastreo?: string
+    descuentoPorcentaje?: number
     sucursalId?: number
+  }
+
+  // Fetch max discount from config
+  const maxDescuentoConfig = await prisma.configuracion.findUnique({ where: { clave: 'max_descuento_porcentaje' } })
+  const maxDescuento = maxDescuentoConfig ? parseFloat(maxDescuentoConfig.valor) : 35
+
+  // Validate discount: must be between 0 and configured max
+  const descuentoPct = typeof bodyDescuento === 'number' && bodyDescuento >= 0 && bodyDescuento <= maxDescuento ? bodyDescuento : 0
+  if (typeof bodyDescuento === 'number' && (bodyDescuento < 0 || bodyDescuento > maxDescuento)) {
+    return NextResponse.json({ error: `El descuento debe estar entre 0% y ${maxDescuento}%` }, { status: 400 })
   }
 
   // Resolve which branch this sale belongs to
@@ -97,8 +108,9 @@ export async function POST(request: NextRequest) {
         const dbPrice = Number(productoMap.get(i.productoId)!.precioUnitario)
         return s + dbPrice * i.cantidad
       }, 0)
+      const descuentoMonto = subtotal * (descuentoPct / 100)
       const ivaPct     = 0
-      const totalConIva = subtotal
+      const totalConIva = subtotal - descuentoMonto
 
       const venta = await tx.venta.create({
         data: {
@@ -107,6 +119,7 @@ export async function POST(request: NextRequest) {
           metodoPago:   metodoPago as 'efectivo' | 'transferencia',
           claveRastreo: metodoPago === 'transferencia' ? (claveRastreo?.trim() || null) : null,
           subtotal,
+          descuentoPorcentaje: descuentoPct,
           ivaPorcentaje: ivaPct,
           totalConIva,
           detalles: {

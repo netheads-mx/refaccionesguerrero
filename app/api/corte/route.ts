@@ -42,18 +42,21 @@ export async function POST(request: NextRequest) {
 
     const ventas = await prisma.venta.findMany({
       where: { sucursalId, corteId: null, fecha: { gte: hoyInicioUTC, lte: hoyFinUTC } },
-      select: { id: true, metodoPago: true, subtotal: true, totalConIva: true },
+      select: { id: true, metodoPago: true, subtotal: true, descuentoPorcentaje: true, totalConIva: true },
     })
 
     if (ventas.length === 0) {
       return NextResponse.json({ error: 'No hay ventas pendientes de corte para esta sucursal' }, { status: 422 })
     }
 
+    const round2 = (n: number) => Math.round(n * 100) / 100
+
     const totalEfectivo      = ventas.filter(v => v.metodoPago === 'efectivo').reduce((s, v) => s + Number(v.totalConIva), 0)
     const totalTransferencia = ventas.filter(v => v.metodoPago === 'transferencia').reduce((s, v) => s + Number(v.totalConIva), 0)
     const subtotal           = ventas.reduce((s, v) => s + Number(v.subtotal), 0)
     const totalConIva        = ventas.reduce((s, v) => s + Number(v.totalConIva), 0)
-    const totalIva           = totalConIva - subtotal
+    const totalDescuento     = round2(ventas.reduce((s, v) => s + Number(v.subtotal) * (Number(v.descuentoPorcentaje) / 100), 0))
+    const totalIva           = round2(totalConIva - subtotal + totalDescuento)
 
     const today = new Date(Date.UTC(p.year, p.month - 1, p.day))
 

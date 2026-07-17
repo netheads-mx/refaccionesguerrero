@@ -13,6 +13,8 @@ interface VentaPreview {
   hora: string
   metodoPago: 'efectivo' | 'transferencia'
   subtotal: number
+  descuentoPorcentaje: number
+  descuentoMonto: number
   totalIva: number
   totalConIva: number
   usuario: string
@@ -27,6 +29,7 @@ interface Preview {
     efectivo: number
     transferencia: number
     subtotal: number
+    totalDescuento: number
     totalIva: number
     totalConIva: number
   }
@@ -245,7 +248,7 @@ export default function CorteCajaPage() {
     // Sales detail table
     sectionHeader('DETALLE DE VENTAS')
 
-    const colX = [marginL, marginL + 10, marginL + 30, marginL + 62, marginL + 100, marginL + 135]
+    const colX = [marginL, marginL + 8, marginL + 20, marginL + 48, marginL + 103, marginL + 140, rightEdge]
     doc.setFontSize(8)
     doc.setFont('helvetica', 'bold')
     doc.setTextColor(80)
@@ -253,8 +256,9 @@ export default function CorteCajaPage() {
     doc.text('Hora', colX[1], y)
     doc.text('Vendedor', colX[2], y)
     doc.text('Método', colX[3], y)
-    doc.text('Subtotal', colX[4], y, { align: 'right' })
-    doc.text('Total', colX[5], y, { align: 'right' })
+    doc.text('Desc.', colX[4], y, { align: 'right' })
+    doc.text('Subtotal', colX[5], y, { align: 'right' })
+    doc.text('Total', colX[6], y, { align: 'right' })
     y += 2
     doc.line(marginL, y, rightEdge, y)
     y += 4
@@ -266,10 +270,19 @@ export default function CorteCajaPage() {
       checkPage(6)
       doc.text(String(i + 1), colX[0], y)
       doc.text(v.hora, colX[1], y)
-      doc.text(v.usuario.substring(0, 18), colX[2], y)
+      doc.text(v.usuario.substring(0, 16), colX[2], y)
       doc.text(v.metodoPago === 'efectivo' ? 'Efectivo' : 'Transferencia', colX[3], y)
-      doc.text(fmt(v.subtotal), colX[4], y, { align: 'right' })
-      doc.text(fmt(v.totalConIva), colX[5], y, { align: 'right' })
+      if (v.descuentoPorcentaje > 0) {
+        doc.setTextColor(217, 119, 6)
+        doc.text(`-${v.descuentoPorcentaje}%`, colX[4], y, { align: 'right' })
+        doc.setTextColor(0)
+      } else {
+        doc.setTextColor(180)
+        doc.text('—', colX[4], y, { align: 'right' })
+        doc.setTextColor(0)
+      }
+      doc.text(fmt(v.subtotal), colX[5], y, { align: 'right' })
+      doc.text(fmt(v.totalConIva), colX[6], y, { align: 'right' })
       y += 5
     })
 
@@ -287,6 +300,7 @@ export default function CorteCajaPage() {
       ['Efectivo', fmt(previewData.totals.efectivo)],
       ['Transferencia', fmt(previewData.totals.transferencia)],
       ['Subtotal (sin IVA)', fmt(previewData.totals.subtotal)],
+      ...(previewData.totals.totalDescuento > 0 ? [['Descuento aplicado', `-${fmt(previewData.totals.totalDescuento)}`] as [string, string]] : []),
       ['IVA (16%)', fmt(previewData.totals.totalIva)],
     ]
     for (const [label, value] of summaryLines) {
@@ -470,8 +484,8 @@ export default function CorteCajaPage() {
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid #1C2B3F' }}>
-                          {['#', 'Hora', 'Vendedor', 'Método', 'Subtotal', 'IVA', 'Total', ''].map(h => (
-                            <th key={h} style={{ padding: '10px 14px', textAlign: h === 'Subtotal' || h === 'IVA' || h === 'Total' ? 'right' : 'left', fontSize: '11px', color: '#8896B3', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
+                          {['#', 'Hora', 'Vendedor', 'Método', 'Subtotal', 'Descuento', 'IVA', 'Total', ''].map(h => (
+                            <th key={h} style={{ padding: '10px 14px', textAlign: h === 'Subtotal' || h === 'Descuento' || h === 'IVA' || h === 'Total' ? 'right' : 'left', fontSize: '11px', color: '#8896B3', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                           ))}
                         </tr>
                       </thead>
@@ -491,6 +505,15 @@ export default function CorteCajaPage() {
                                 </span>
                               </td>
                               <td style={{ padding: '12px 14px', fontSize: '13px', color: '#8896B3', textAlign: 'right' }}>{fmt(v.subtotal)}</td>
+                              <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                                {v.descuentoPorcentaje > 0 ? (
+                                  <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'rgba(245,158,11,0.12)', color: '#F59E0B', border: '1px solid rgba(245,158,11,0.35)', whiteSpace: 'nowrap' }}>
+                                    -{v.descuentoPorcentaje}%
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: '12px', color: '#374151' }}>—</span>
+                                )}
+                              </td>
                               <td style={{ padding: '12px 14px', fontSize: '13px', color: '#8896B3', textAlign: 'right' }}>{fmt(v.totalIva)}</td>
                               <td style={{ padding: '12px 14px', fontSize: '13px', fontWeight: 600, color: '#E8EDFF', textAlign: 'right' }}>{fmt(v.totalConIva)}</td>
                               <td style={{ padding: '12px 14px' }}>
@@ -501,7 +524,7 @@ export default function CorteCajaPage() {
                             </tr>
                             {expandedVenta === v.id && (
                               <tr key={`${v.id}-detail`} style={{ borderBottom: '1px solid #1C2B3F' }}>
-                                <td colSpan={8} style={{ padding: '0 14px 12px 42px' }}>
+                                <td colSpan={9} style={{ padding: '0 14px 12px 42px' }}>
                                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                     <thead>
                                       <tr>
@@ -521,6 +544,11 @@ export default function CorteCajaPage() {
                                       ))}
                                     </tbody>
                                   </table>
+                                  {v.descuentoPorcentaje > 0 && (
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '8px 10px 0', fontSize: '12px', color: '#F59E0B', fontWeight: 600 }}>
+                                      Descuento aplicado: {v.descuentoPorcentaje}% (-{fmt(v.descuentoMonto)})
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             )}
@@ -541,6 +569,9 @@ export default function CorteCajaPage() {
                         { label: 'Efectivo',         value: fmt(preview.totals.efectivo),             color: '#22C55E' },
                         { label: 'Transferencia',    value: fmt(preview.totals.transferencia),        color: '#A855F7' },
                         { label: 'Subtotal (s/IVA)', value: fmt(preview.totals.subtotal) },
+                        ...(preview.totals.totalDescuento > 0 ? [
+                          { label: 'Descuento aplicado', value: `-${fmt(preview.totals.totalDescuento)}`, color: '#F59E0B' },
+                        ] : []),
                         { label: 'IVA (16%)',        value: fmt(preview.totals.totalIva) },
                         { label: 'Total ventas',     value: fmt(preview.totals.totalConIva),          highlight: true },
                         ...(totalGastos > 0 ? [

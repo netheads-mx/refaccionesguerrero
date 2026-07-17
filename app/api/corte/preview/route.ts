@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
       where: { sucursalId, corteId: null, fecha: { gte: hoyInicioUTC, lte: hoyFinUTC } },
       orderBy: { fecha: 'asc' },
       select: {
-        id: true, fecha: true, metodoPago: true, subtotal: true, ivaPorcentaje: true, totalConIva: true,
+        id: true, fecha: true, metodoPago: true, subtotal: true, ivaPorcentaje: true, descuentoPorcentaje: true, totalConIva: true,
         usuario: { select: { nombre: true, apellido: true } },
         detalles: {
           select: {
@@ -61,37 +61,48 @@ export async function GET(request: NextRequest) {
       },
     })
 
+    const round2 = (n: number) => Math.round(n * 100) / 100
+
     const totals = ventas.reduce(
       (acc, v) => {
-        const sub   = Number(v.subtotal)
-        const total = Number(v.totalConIva)
+        const sub           = Number(v.subtotal)
+        const total          = Number(v.totalConIva)
+        const descuentoMonto = round2(sub * (Number(v.descuentoPorcentaje) / 100))
         return {
-          count:         acc.count + 1,
-          efectivo:      acc.efectivo      + (v.metodoPago === 'efectivo'      ? total : 0),
-          transferencia: acc.transferencia + (v.metodoPago === 'transferencia' ? total : 0),
-          subtotal:      acc.subtotal      + sub,
-          totalIva:      acc.totalIva      + (total - sub),
-          totalConIva:   acc.totalConIva   + total,
+          count:          acc.count + 1,
+          efectivo:       acc.efectivo       + (v.metodoPago === 'efectivo'      ? total : 0),
+          transferencia:  acc.transferencia  + (v.metodoPago === 'transferencia' ? total : 0),
+          subtotal:       acc.subtotal       + sub,
+          totalDescuento: acc.totalDescuento + descuentoMonto,
+          totalIva:       acc.totalIva       + round2(total - sub + descuentoMonto),
+          totalConIva:    acc.totalConIva    + total,
         }
       },
-      { count: 0, efectivo: 0, transferencia: 0, subtotal: 0, totalIva: 0, totalConIva: 0 }
+      { count: 0, efectivo: 0, transferencia: 0, subtotal: 0, totalDescuento: 0, totalIva: 0, totalConIva: 0 }
     )
 
-    const ventasList = ventas.map(v => ({
-      id:          v.id,
-      hora:        new Date(v.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
-      metodoPago:  v.metodoPago,
-      subtotal:    Number(v.subtotal),
-      totalIva:    Number(v.totalConIva) - Number(v.subtotal),
-      totalConIva: Number(v.totalConIva),
-      usuario:     `${v.usuario.nombre} ${v.usuario.apellido}`,
-      detalles:    v.detalles.map(d => ({
-        producto:   d.producto.nombre,
-        cantidad:   d.cantidad,
-        precioUnit: Number(d.precioUnit),
-        subtotal:   Number(d.subtotal),
-      })),
-    }))
+    const ventasList = ventas.map(v => {
+      const sub           = Number(v.subtotal)
+      const descuentoPct  = Number(v.descuentoPorcentaje)
+      const descuentoMonto = round2(sub * (descuentoPct / 100))
+      return {
+        id:                  v.id,
+        hora:                new Date(v.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+        metodoPago:          v.metodoPago,
+        subtotal:            sub,
+        descuentoPorcentaje: descuentoPct,
+        descuentoMonto,
+        totalIva:            round2(Number(v.totalConIva) - sub + descuentoMonto),
+        totalConIva:         Number(v.totalConIva),
+        usuario:             `${v.usuario.nombre} ${v.usuario.apellido}`,
+        detalles:            v.detalles.map(d => ({
+          producto:   d.producto.nombre,
+          cantidad:   d.cantidad,
+          precioUnit: Number(d.precioUnit),
+          subtotal:   Number(d.subtotal),
+        })),
+      }
+    })
 
     return NextResponse.json({ sucursalNombre: sucursal.nombre, ventas: ventasList, totals, hasSales: ventas.length > 0 })
   } catch (err) {

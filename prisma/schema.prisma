@@ -108,9 +108,10 @@ model Venta {
   usuarioId     Int        @map("usuario_id")
   metodoPago    MetodoPago @map("metodo_pago")
   claveRastreo  String?    @map("clave_rastreo") @db.VarChar(100)
-  subtotal      Decimal    @db.Decimal(12, 2)
-  ivaPorcentaje Decimal    @default(16.00) @map("iva_porcentaje") @db.Decimal(5, 2)
-  totalConIva   Decimal    @map("total_con_iva") @db.Decimal(12, 2)
+  subtotal             Decimal    @db.Decimal(12, 2)
+  descuentoPorcentaje  Decimal    @default(0) @map("descuento_porcentaje") @db.Decimal(5, 2)
+  ivaPorcentaje        Decimal    @default(16.00) @map("iva_porcentaje") @db.Decimal(5, 2)
+  totalConIva          Decimal    @map("total_con_iva") @db.Decimal(12, 2)
   creadoEn      DateTime   @default(now()) @map("creado_en")
   corteId       Int?       @map("corte_id")
 
@@ -284,6 +285,18 @@ model VentaDetalle {
   producto Producto @relation(fields: [productoId], references: [id])
 
   @@map("venta_detalles")
+}
+
+// ─── Configuration ───────────────────────────────────────────────────────────
+
+model Configuracion {
+  id            Int      @id @default(autoincrement())
+  clave         String   @unique @db.VarChar(100)
+  valor         String   @db.Text
+  descripcion   String?  @db.VarChar(500)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@map("configuraciones")
 }
 
 // ─── Audit & Auth ────────────────────────────────────────────────────────────

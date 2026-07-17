@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await prisma.usuario.findUnique({
-      where: { email, activo: true },
+      where: { email },
       select: {
         id: true,
         email: true,
@@ -33,11 +33,12 @@ export async function POST(request: NextRequest) {
         password: true,
         rol: true,
         sucursalId: true,
+        activo: true,
         mfaEnabled: true,
       },
     })
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user || !user.activo || !(await bcrypt.compare(password, user.password))) {
       await audit({ accion: 'LOGIN_FAILED', actorEmail: email, ip: getClientIp(request) })
       return NextResponse.json({ error: 'Credenciales inválidas' }, { status: 401 })
     }
